@@ -25,7 +25,9 @@
 #include <alljoyn/version.h>
 #include <qcc/String.h>
 #include <signal.h>
+#include <stdio.h>
 #include <sys/utsname.h>
+#include <time.h>
 
 using namespace ajn::services;
 using namespace ajn;
@@ -47,7 +49,7 @@ class AboutStore : public PropertyStore {
     }
     QStatus ReadAll(const char* languageTag, PropertyStore::Filter filter, MsgArg& all) {
         if (languageTag && strcmp(languageTag, "en") != 0) {
-            return ER_FAIL; // TODO org.alljoyn.Error.LanguageNotSupported
+            return ER_LANGUAGE_NOT_SUPPORTED;
         }
         if (PropertyStore::WRITE == filter) {
             return ER_NOT_IMPLEMENTED;
@@ -70,7 +72,7 @@ class AboutStore : public PropertyStore {
             static const char* supportedLanguages[] = { "en" };
             props[7].Set("{sv}", "SupportedLanguages", new MsgArg("as", 1, supportedLanguages));
             props[8].Set("{sv}", "Description", new MsgArg("s", "AllJoyn Audio Sink"));
-            props[9].Set("{sv}", "SoftwareVersion", new MsgArg("s", "v0.0.1"));
+            props[9].Set("{sv}", "SoftwareVersion", new MsgArg("s", "v1.0.0"));
             props[10].Set("{sv}", "AJSoftwareVersion", new MsgArg("s", ajn::GetVersion()));
         }
 
@@ -117,14 +119,33 @@ static void SigIntHandler(int sig) {
     g_interrupt = true;
 }
 
+static int usage(const char* name) {
+    printf("Usage: %s [-Ddevice] [-Mmixer] [friendlyname]\n", name);
+    return 1;
+}
+
 /* Main entry point */
 int main(int argc, char** argv, char** envArg) {
+    if (argc > 3)
+        return usage(argv[0]);
+    const char* deviceName = "default";
+    const char* mixerName = "default";
+    const char* friendlyName = NULL;
+    for (int i = 1; i < argc; ++i) {
+        if (!strncmp(argv[i], "-h", 2) || !strncmp(argv[i], "--h", 3)) {
+            return usage(argv[0]);
+        } else if (!strncmp(argv[i], "-D", 2)) {
+            deviceName = &argv[i][2];
+        } else if (!strncmp(argv[i], "-M", 2)) {
+            mixerName = &argv[i][2];
+        } else {
+            friendlyName = argv[i];
+        }
+    }
+
     QStatus status = ER_OK;
 
     signal(SIGINT, SigIntHandler);
-
-    // Needed on Ubuntu so ALSA gives us the real mixer
-    setenv("PULSE_INTERNAL", "0", 1);
 
     srand(time(NULL)); // initialize random number generator
 
@@ -172,10 +193,7 @@ int main(int argc, char** argv, char** envArg) {
      *    this service
      */
     String name = msgBus->GetUniqueName();
-    const char* friendlyName = NULL;
-    if (argc == 2) {
-        friendlyName = argv[1];
-    } else {
+    if (!friendlyName) {
         friendlyName = name.c_str();
     }
 
@@ -197,9 +215,10 @@ int main(int argc, char** argv, char** envArg) {
 
     if (status == ER_OK) {
 #if defined(QCC_OS_ANDROID)
+        deviceName = deviceName; mixerName = mixerName; /* Fix compiler warning */
         audioDevice = new AndroidDevice();
 #elif defined(QCC_OS_GROUP_POSIX)
-        audioDevice = new ALSADevice();
+        audioDevice = new ALSADevice(deviceName, mixerName);
 #endif
         aboutProps = new AboutStore(friendlyName);
         streamObj = new StreamObject(msgBus, "/Speaker/In", audioDevice, sessionPort, aboutProps);

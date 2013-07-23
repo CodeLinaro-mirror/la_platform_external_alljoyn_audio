@@ -15,6 +15,7 @@
  ******************************************************************************/
 
 #include <alljoyn/audio/SinkSearcher.h>
+#include <alljoyn/AllJoynStd.h>
 
 #include "Sink.h"
 #include <qcc/Debug.h>
@@ -106,9 +107,15 @@ void SinkSearcher::OnAnnounce(const InterfaceDescription::Member* member, const 
      * Another is to force a refresh by cancelling any finds and re-issuing them.  The found
      * response should occur relative quickly after re-issue if the device is present.  See
      * Refresh below.
+     *
+     * Note also that we have to be careful here when calling FindAdvertisedName.  If it blocks
+     * then we could run out of "concurrency" threads if we get flooded with OnAnnounce calls
+     * before FindAdvertisedName returns.  Call it asynchronously to avoid this problem.
      */
     mBus->EnableConcurrentCallbacks();
-    mBus->FindAdvertisedName(serviceName);
+    status = mBus->FindAdvertisedName(serviceName);
+    if (status != ER_OK)
+        QCC_LogError(status, ("Failed to call FindAdvertisedName"));
 }
 
 QStatus SinkSearcher::Register(BusAttachment* bus) {

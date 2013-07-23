@@ -47,7 +47,7 @@ AudioSinkObject::AudioSinkObject(BusAttachment* bus, const char* path, StreamObj
     PortObject(bus, path, stream),
     mPlayState(PlayState::IDLE), mLateChunkCount(0),
     mDecodeThread(NULL), mDecoder(NULL),
-    mAudioOutputEvent(NULL), mAudioOutputThread(NULL),
+    mAudioOutputEvent(new Event()), mAudioOutputThread(NULL),
     mAudioDevice(audioDevice), mAudioDeviceBufferSize(0) {
     mAudioDevice->AddListener(this);
     mDirection = DIRECTION_SINK;
@@ -99,18 +99,26 @@ AudioSinkObject::AudioSinkObject(BusAttachment* bus, const char* path, StreamObj
 }
 
 AudioSinkObject::~AudioSinkObject() {
+    delete mAudioOutputEvent;
+    mAudioOutputEvent = NULL;
+
     bus->UnregisterAllHandlers(this);
 }
 
-void AudioSinkObject::Cleanup() {
+void AudioSinkObject::Cleanup(bool drain) {
+    QCC_DbgTrace(("%s(drain=%d)", __FUNCTION__, drain));
+
+    bool drainAudioDevice = drain && (mPlayState == PlayState::PLAYING);
+    if (drain) {
+        while (mPlayState == PlayState::PLAYING)
+            SleepNanos(10000000);
+    }
+
     StopAudioOutputThread();
     StopDecodeThread();
-    mAudioDevice->Close();
+    mAudioDevice->Close(drainAudioDevice);
 
-    if (mAudioOutputEvent != NULL) {
-        delete mAudioOutputEvent;
-        mAudioOutputEvent = NULL;
-    }
+    mAudioOutputEvent->ResetEvent();
 
     if (mDecoder != NULL) {
         delete mDecoder;
@@ -120,7 +128,7 @@ void AudioSinkObject::Cleanup() {
     ClearBuffer();
     SetPlayState(PlayState::IDLE);
 
-    PortObject::Cleanup();
+    PortObject::Cleanup(drain);
 }
 
 QStatus AudioSinkObject::Get(const char* ifcName, const char* propName, MsgArg& val) {
@@ -281,7 +289,6 @@ void AudioSinkObject::DoConnect(const InterfaceDescription::Member* member, Mess
         return;
     }
 
-    mAudioOutputEvent = new Event();
     StartAudioOutputThread();
 
     StartDecodeThread();
@@ -457,8 +464,7 @@ void AudioSinkObject::AudioDataSignalHandler(const InterfaceDescription::Member*
     const uint64_t timestamp = args[0].v_uint64;
     uint64_t now = mStream->GetCurrentTimeNanos();
     if (timestamp < now) {
-        uint64_t diff = now - timestamp;
-        QCC_LogError(ER_WARNING, ("Dropping received Audio Data as it's out of date by %" PRIu64 " nanos", diff));
+        QCC_LogError(ER_WARNING, ("Dropping received Audio Data as it's out of date by %" PRIu64 " nanos", now - timestamp));
         EmitFifoPositionChangedSignal();
         mLateChunkCount++;
         return;
@@ -643,6 +649,7 @@ ThreadReturn AudioSinkObject::AudioOutputThread(void* arg) {
             buffer = (uint8_t*)calloc(bufferSize, 1);
         }
 
+#ifndef NDEBUG
         uint64_t delay = 0;
         uint32_t delayInFrames = apo->mAudioDevice->GetDelay();
         if (delayInFrames > 0) {
@@ -650,8 +657,9 @@ ThreadReturn AudioSinkObject::AudioOutputThread(void* arg) {
             delay = (uint64_t)(((double)delayInBytes / apo->mBytesPerSecond) * 1000000000);
         }
 
-        int64_t diffNanos = (apo->mStream->GetCurrentTimeNanos() + delay) - ts.timestamp;
-        QCC_DbgHLPrintf(("Difference between requested and expected chunk time: %" PRId64 " nanos", diffNanos));
+        QCC_DbgHLPrintf(("Difference between requested and expected chunk time: %" PRId64 " nanos",
+                         (apo->mStream->GetCurrentTimeNanos() + delay) - ts.timestamp));
+#endif
 
         if (ts.dataSize < sizeToRead)
             sizeToRead = ts.dataSize;
@@ -788,7 +796,7 @@ size_t AudioSinkObject::GetCombinedBufferSize() {
 }
 
 size_t AudioSinkObject::GetDecodeBufferSize() {
-    return mDecodeBuffers.size() * (mDecoder->GetFrameSize() * mBytesPerFrame);
+    return mDecodeBuffers.size() * (mDecoder ? mDecoder->GetFrameSize() * mBytesPerFrame : 0);
 }
 
 size_t AudioSinkObject::GetBufferSize() {

@@ -14,18 +14,18 @@
  *    limitations under the license.
  ******************************************************************************/
 
-package org.alljoyn.ioe.services.audiostreaming.player.jni;
+package org.alljoyn.services.audio.sink;
 
 import android.os.Bundle;
 import android.app.Activity;
 import android.content.Intent;
 
-public class AllJoynTutorialActivity extends Activity {
+public class EmptyActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main);
-        Intent i = new Intent(getApplicationContext(), AllJoynAudioStreamingService.class);
+        Intent i = new Intent(getApplicationContext(), AllJoynAudioService.class);
 		startService(i);
 		finish();
     }    

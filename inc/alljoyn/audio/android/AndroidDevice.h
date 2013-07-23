@@ -26,10 +26,11 @@
 #endif
 
 #include <alljoyn/audio/AudioDevice.h>
-#include <qcc/Mutex.h>
 #include <set>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
+
+namespace qcc { class Mutex; }
 
 namespace ajn {
 namespace services {
@@ -43,7 +44,7 @@ class AndroidDevice : public AudioDevice {
     ~AndroidDevice();
 
     bool Open(const char*format, uint32_t sampleRate, uint32_t numChannels, uint32_t& bufferSize);
-    void Close();
+    void Close(bool drain = false);
     bool Pause();
     bool Play();
     bool Recover();
@@ -81,7 +82,7 @@ class AndroidDevice : public AudioDevice {
     uint8_t** mAudioBuffers;
     uint8_t mBufferIndex;
 
-    qcc::Mutex mListenersMutex;
+    qcc::Mutex* mListenersMutex;
     Listeners mListeners;
 };
 

@@ -35,7 +35,7 @@ class AboutStore : public ajn::services::PropertyStore {
     }
     QStatus ReadAll(const char* languageTag, PropertyStore::Filter filter, MsgArg& all) {
         if (languageTag && strcmp(languageTag, "en") != 0) {
-            return ER_FAIL; // TODO org.alljoyn.Error.LanguageNotSupported
+            return ER_LANGUAGE_NOT_SUPPORTED;
         }
         if (PropertyStore::WRITE == filter) {
             return ER_NOT_IMPLEMENTED;
@@ -58,7 +58,7 @@ class AboutStore : public ajn::services::PropertyStore {
             static const char* supportedLanguages[] = { "en" };
             props[7].Set("{sv}", "SupportedLanguages", new MsgArg("as", 1, supportedLanguages));
             props[8].Set("{sv}", "Description", new MsgArg("s", "AllJoyn Audio Sink"));
-            props[9].Set("{sv}", "SoftwareVersion", new MsgArg("s", "v0.0.1"));
+            props[9].Set("{sv}", "SoftwareVersion", new MsgArg("s", "v1.0.0"));
             props[10].Set("{sv}", "AJSoftwareVersion", new MsgArg("s", ajn::GetVersion()));
         }
 
@@ -98,14 +98,7 @@ void MyAllJoynCode::initialize(const char* packageName) {
         char deviceFriendlyName[PROP_VALUE_MAX];
         __system_property_get("ro.product.board", deviceFriendlyName);
         LOGE("device friendly name: %s", deviceFriendlyName);
-        mAdvertisedName = mBusAttachment->GetUniqueName();        //String("org.example.Speaker-") + mBusAttachment->GetGlobalGUIDString();
-//		QStatus status = mBusAttachment->RequestName(mAdvertisedName.c_str(), DBUS_NAME_FLAG_DO_NOT_QUEUE);
-//		if (ER_OK != status) {
-//			LOGE("RequestName() failed");
-//			status = (status == ER_OK) ? ER_FAIL : status;
-//		} else {
-//			LOGE("Request Name was successful");
-//		}
+        mAdvertisedName = mBusAttachment->GetUniqueName();
 
         mAudioDevice = new AndroidDevice();
         SessionOpts opts(SessionOpts::TRAFFIC_MESSAGES, true, SessionOpts::PROXIMITY_ANY, TRANSPORT_ANY);
@@ -125,7 +118,7 @@ void MyAllJoynCode::initialize(const char* packageName) {
         }
 
         mAboutProps = new AboutStore("AndroidDevice");
-        mStreamObj = new StreamObject(mBusAttachment, "/org/example/Speaker/In", mAudioDevice,
+        mStreamObj = new StreamObject(mBusAttachment, "/Speaker/In", mAudioDevice,
                                       port, mAboutProps);
         //mBusAttachment->RegisterBusObject(*mStreamObj);
         mStreamObj->Register(mBusAttachment);

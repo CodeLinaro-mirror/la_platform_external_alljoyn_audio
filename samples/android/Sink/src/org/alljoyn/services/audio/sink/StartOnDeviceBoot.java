@@ -14,7 +14,7 @@
  *    limitations under the license.
  ******************************************************************************/
 
-package org.alljoyn.ioe.services.audiostreaming.player.jni;
+package org.alljoyn.services.audio.sink;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -23,7 +23,7 @@ import android.content.Intent;
 public class StartOnDeviceBoot extends BroadcastReceiver {
 	@Override
 	public void onReceive(Context context, Intent intent) {
-		Intent i = new Intent(context.getApplicationContext(), AllJoynAudioStreamingService.class);
+		Intent i = new Intent(context.getApplicationContext(), AllJoynAudioService.class);
 		context.startService(i);
 	}
 }

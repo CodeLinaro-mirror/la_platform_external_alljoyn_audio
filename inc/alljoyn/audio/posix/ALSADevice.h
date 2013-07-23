@@ -27,8 +27,13 @@
 #endif
 
 #include <alljoyn/audio/AudioDevice.h>
-#include <qcc/Thread.h>
 #include <alsa/asoundlib.h>
+#include <set>
+
+namespace qcc {
+class Mutex;
+class Thread;
+}
 
 namespace ajn {
 namespace services {
@@ -38,10 +43,17 @@ namespace services {
  */
 class ALSADevice : public AudioDevice {
   public:
-    ALSADevice();
+    /**
+     * Creates an ALSA AudioDevice.
+     *
+     * @param[in] deviceName the name of the ALSA PCM handle.
+     * @param[in] mixerName the name of the ALSA mixer HCTL.
+     */
+    ALSADevice(const char* deviceName, const char* mixerName);
+    ~ALSADevice();
 
     bool Open(const char* format, uint32_t sampleRate, uint32_t numChannels, uint32_t& bufferSize);
-    void Close();
+    void Close(bool drain = false);
     bool Pause();
     bool Play();
     bool Recover();
@@ -58,26 +70,33 @@ class ALSADevice : public AudioDevice {
     void RemoveListener(AudioDeviceListener* listener);
 
   private:
-    bool SetVolumeMax(snd_mixer_elem_t* elem);
+    int16_t ALSAToAllJoyn(long volume);
+    long AllJoynToALSA(int16_t volume);
+    bool GetVolume(long& volume);
     void StartAudioMixerThread();
     void StopAudioMixerThread();
-    static qcc::ThreadReturn AudioMixerThread(void* arg);
+    static void* AudioMixerThread(void* arg);
     static int AudioMixerEvent(snd_mixer_elem_t* elem, unsigned int mask);
 
   private:
     typedef std::set<AudioDeviceListener*> Listeners;
 
+    const char* mAudioDeviceName;
+    const char* mAudioMixerName;
+    qcc::Mutex* mMutex;
     bool mMute;
-    int16_t mVolume;
+    long mVolume;
+    long mMinVolume;
+    long mMaxVolume;
+    double mVolumeScale;
+    long mVolumeOffset;
     snd_pcm_t* mAudioDeviceHandle;
     snd_mixer_t* mAudioMixerHandle;
     snd_mixer_elem_t* mAudioMixerElementMaster;
     snd_mixer_elem_t* mAudioMixerElementPCM;
     bool mHardwareCanPause;
-    long mMinVolume;
-    long mMaxVolume;
     qcc::Thread* mAudioMixerThread;
-    qcc::Mutex mListenersMutex;
+    qcc::Mutex* mListenersMutex;
     Listeners mListeners;
 };
 
