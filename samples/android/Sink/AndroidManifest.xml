@@ -18,7 +18,6 @@
     <uses-sdk
         android:minSdkVersion="14"
         android:targetSdkVersion="17" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <application
         android:allowBackup="true"
@@ -40,7 +39,7 @@
     	    />
     	<receiver android:name=".StartOnDeviceBoot">
     	    <intent-filter android:priority="100">
-    	        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+    	        <action android:name="SETUP_COMPLETED"/>
     	    </intent-filter>
     	</receiver>
     </application>
